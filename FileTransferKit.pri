@@ -1,27 +1,9 @@
-isEmpty(FILETRANSFERKIT_ROOT) {
-    error("Please set FILETRANSFERKIT_ROOT before including FileTransferKit.pri")
-}
-
-isEmpty(FILETRANSFERKIT_QSSH_ROOT) {
-    FILETRANSFERKIT_QSSH_ROOT = $$clean_path($$FILETRANSFERKIT_ROOT/3rdparty/qsftp)
-}
-
+isEmpty(FILETRANSFERKIT_ROOT): error("Please set FILETRANSFERKIT_ROOT before including FileTransferKit.pri")
 QT += core network
-greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
-
 CONFIG += c++11
-
-INCLUDEPATH += \
-    $$FILETRANSFERKIT_ROOT/src \
-    $$FILETRANSFERKIT_QSSH_ROOT/include
-
-unix:LIBS += -L$$FILETRANSFERKIT_ROOT/lib -lFileTransferKit
-unix:LIBS += -L$$FILETRANSFERKIT_QSSH_ROOT/lib -lQSsh
-
-win32:CONFIG(release, debug|release) {
-    LIBS += -L$$FILETRANSFERKIT_ROOT/lib -lFileTransferKit
-    LIBS += -L$$FILETRANSFERKIT_QSSH_ROOT/lib -lQSsh
-} else:win32:CONFIG(debug, debug|release) {
-    LIBS += -L$$FILETRANSFERKIT_ROOT/lib -lFileTransferKitd
-    LIBS += -L$$FILETRANSFERKIT_QSSH_ROOT/lib -lQSshd
-}
+INCLUDEPATH += $$quote($$FILETRANSFERKIT_ROOT/src)
+unix:LIBS += $$quote($$FILETRANSFERKIT_ROOT/lib/libFileTransferKit.a)
+win32:CONFIG(release, debug|release): LIBS += $$quote($$FILETRANSFERKIT_ROOT/lib/FileTransferKit.lib)
+else:win32: LIBS += $$quote($$FILETRANSFERKIT_ROOT/lib/FileTransferKitd.lib)
+unix:PRE_TARGETDEPS += $$quote($$FILETRANSFERKIT_ROOT/lib/libFileTransferKit.a)
+include($$FILETRANSFERKIT_ROOT/SftpDependencies.pri)

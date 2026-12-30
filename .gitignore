@@ -42,3 +42,13 @@ Thumbs.db
 *.user
 *.suo
 *.vcxproj.user
+
+# 仅放行本项目离线编译所需的两个静态依赖。
+!/3rdparty/Sftp/linux-x86_64/lib/libssh2.a
+!/3rdparty/Sftp/linux-x86_64/lib/libcrypto.a
+
+# Windows x64 静态依赖和本机编译日志。
+!/3rdparty/Sftp/windows-x86_64/lib/libssh2.lib
+!/3rdparty/Sftp/windows-x86_64/lib/libcrypto.lib
+/BuildWindows.log
+__pycache__/

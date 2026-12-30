@@ -1,12 +1,15 @@
 #ifndef FILETRANSFERCLIENT_H
 #define FILETRANSFERCLIENT_H
 
+#include <memory>
+
 #include <QObject>
 #include <QList>
 #include <QString>
 #include <QByteArray>
 
 class QFtp;
+class SftpSession;
 
 struct FileTransferEntry
 {
@@ -22,12 +25,20 @@ struct FileTransferEntry
     qint64 size;
 };
 
+// 在所属工作线程同步调用。并行传输使用独立客户端，切换连接参数时释放旧会话。
 class FileTransferClient : public QObject
 {
     Q_OBJECT
 public:
     enum Protocol { Ftp, Sftp };
     enum FileNameEncoding { Utf8FileNameEncoding, GbkFileNameEncoding };
+
+    // LegacyRsa 仅在现代主机签名无法协商时兼容旧服务器，仍须校验公钥。
+    enum class SftpCompatibilityMode
+    {
+        Modern,
+        LegacyRsa
+    };
 
     explicit FileTransferClient(QObject *parent = 0);
     ~FileTransferClient();
@@ -42,6 +53,13 @@ public:
     void setTimeoutMs(int timeoutMs);
     void setFileNameEncoding(FileNameEncoding encoding);
     void setFileNameCodecName(const QByteArray &codecName);
+
+    // 显式设置优先于环境变量。改变配置后下一次操作重新握手。
+    void setSftpCompatibilityMode(SftpCompatibilityMode mode);
+    // 传空字符串恢复环境变量或当前用户的默认 SSH 清单。
+    void setKnownHostsFile(const QString& filePath);
+    // 仅在可信网络首次登记。与严格模式共用文件格式，后调用的设置生效。
+    void setAutoKnownHostsFile(const QString& filePath);
 
     void setConnectionInfo(Protocol protocol, const QString &host, quint16 port,
         const QString &userName, const QString &password);
@@ -77,17 +95,12 @@ private:
     void closeFtpAfterOperation();
     void destroyFtp(bool abortTransfer);
 
-    bool sftpUploadFile(const QString &localPath, const QString &remotePath);
-    bool sftpDownloadFile(const QString &remotePath, const QString &localPath);
-    bool sftpRemoveFile(const QString &remotePath);
-    bool sftpListDirectory(const QString &remotePath, QList<FileTransferEntry> *entries);
-    bool sftpCreateDirectory(const QString &remotePath);
-    bool sftpRemoveDirectory(const QString &remotePath);
-    bool sftpRename(const QString &oldRemotePath, const QString &newRemotePath);
-    bool sftpFileExists(const QString &remotePath);
-    bool runSftpFileJob(const QString &localPath, const QString &remotePath, int operation);
-    bool runSftpOperation(const QString &firstPath, const QString &secondPath, int operation,
-        QList<FileTransferEntry> *entries);
+    enum class Operation { Upload, Download, Remove, List, Mkdir, Rmdir, Rename };
+    bool runSftp(Operation operation, const QString& path, const QString& other = QString(),
+                 QList<FileTransferEntry> *pEntries = nullptr);
+    bool sftpFileExists(const QString& path);
+    void resetSftp();
+    SftpCompatibilityMode resolveSftpMode() const;
 
     QString encodeFtpString(const QString &input) const;
     QString decodeFtpString(const QString &input) const;
@@ -104,6 +117,14 @@ private:
     QByteArray m_fileNameCodecName;
     QString m_errorString;
     QFtp *m_ftp;
+    std::unique_ptr<SftpSession> m_pSftp;
+    bool m_bSftpBusy = false;
+    bool m_bClosePending = false;
+    SftpCompatibilityMode m_enSftpMode = SftpCompatibilityMode::Modern;
+    bool m_bExplicitSftpMode = false;
+    bool m_bAcceptNewHosts = false;
+    QString m_strKnownHostsFile;
+    void configureKnownHosts(const QString& filePath, bool bAcceptNew);
 };
 
 #endif // FILETRANSFERCLIENT_H

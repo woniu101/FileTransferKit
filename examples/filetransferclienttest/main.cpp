@@ -6,10 +6,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTextStream>
 
 static void printUsage(const QString &program)
 {
+    QTextStream(stderr) << "Use - for password to read one line from stdin." << endl;
     QTextStream(stderr) << "Usage: " << QFileInfo(program).fileName()
         << " <ftp|sftp> <host> <user> <password> <utf8|gbk> <local-file> <remote-file>"
         << " [port] [--remove]" << endl;
@@ -227,7 +229,20 @@ static int runCleanup(const QStringList &args)
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    const QStringList args = app.arguments();
+    QStringList args = app.arguments();
+    // 兼容原参数。传入单个减号时从标准输入读取，避免口令进入进程参数。
+    const bool isManagement = args.value(1).toLower() == "manage" || args.value(1).toLower() == "cleanup";
+    const int index = isManagement ? 5 : 4;
+    if (args.value(index) == "-")
+    {
+        QTextStream stream(stdin);
+        stream.setCodec("UTF-8");
+        args[index] = stream.readLine();
+        if (args[index].isNull())
+        {
+            return 2;
+        }
+    }
     if (args.count() > 1) {
         const QString mode = args.at(1).toLower();
         if (mode == QLatin1String("manage"))
@@ -260,8 +275,13 @@ int main(int argc, char *argv[])
 
     const QString localPath = args.at(6);
     const QString remotePath = args.at(7);
-    const QString downloadPath = QDir::temp().absoluteFilePath(
-        QFileInfo(localPath).fileName() + QLatin1String(".filetransferclient.download"));
+    QTemporaryDir stDir;
+    if (!stDir.isValid())
+    {
+        QTextStream(stderr) << stDir.errorString() << endl;
+        return 1;
+    }
+    const QString downloadPath = stDir.filePath("download");
     const bool removeRemoteFile = args.contains(QLatin1String("--remove"));
 
     FileTransferClient client;
@@ -296,7 +316,6 @@ int main(int argc, char *argv[])
     }
     source.close();
     downloaded.close();
-    QFile::remove(downloadPath);
 
     if (removeRemoteFile) {
         QTextStream(stdout) << "Removing..." << endl;
